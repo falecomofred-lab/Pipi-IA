@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Venure.com.br - Tecnologia
 """PIPI IA — servidor da tela
 Venure · venure.com.br · 17/09/2026
 
@@ -103,6 +104,13 @@ WEB = ROOT / 'web'
 OUT = ROOT / 'producao'
 OUT.mkdir(exist_ok=True)
 
+# Recursos locais complementares; a Pipi continua abrindo mesmo se uma
+# dependência de vídeo ou upscale ainda não foi instalada.
+try:
+    import pipi_pipeline
+except Exception as _erro_midia:
+    pipi_pipeline = None
+
 # ----------------------------------------------------------------------
 # O QUE A TELA MOSTRA NO PAINEL
 # ----------------------------------------------------------------------
@@ -146,6 +154,9 @@ TIPOS = {
     '.ico': 'image/x-icon',
     '.woff2': 'font/woff2', '.woff': 'font/woff',
     '.txt': 'text/plain; charset=utf-8',
+    '.mp4': 'video/mp4', '.srt': 'text/plain; charset=utf-8',
+    '.md': 'text/markdown; charset=utf-8',
+    '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 }
 
 # Onde fica o web\ do Cerebro, para reaproveitar o venure.css. UM arquivo
@@ -269,6 +280,10 @@ def painel():
     st = modal_cliente.status()
     g = gasto_do_ciclo()
     pronto = bool(st.get('configurado')) or _cloudflare_pronta()
+    try:
+        midia = pipi_pipeline.capacidades() if pipi_pipeline else {'erro': str(_erro_midia)}
+    except Exception as exc:
+        midia = {'erro': str(exc)[:200]}
     dados = {
         'ok': True,
         'pronto': pronto,
@@ -283,6 +298,7 @@ def painel():
         'formatos': list(FORMATOS.keys()),
         # A tela esconde o botao "melhorar" quando nao ha com o que melhorar.
         'escritor': escritor.disponivel(),
+        'midia': midia,
         # 18/09: era 180, e nao cabia. O teto real e de 256 TOKENS do T5,
         # e prosa de fotografia gasta ~1,4 token por palavra -- 180 dava
         # 252 no melhor caso e 288 no pior, ou seja, corte em silencio.
@@ -360,13 +376,30 @@ def _desenhar(jid, prompt, payload):
 def run(jid, prompt, payload):
     with LOCK:
         JOBS[jid]['estado'] = 'acordando a placa'
+    prompt_original = prompt
+    prompt_final = prompt
+    prompt_modelo = ''
+    prompt_aviso = ''
     try:
         if not modal_cliente.configurado() and not _cloudflare_pronta():
             raise RuntimeError(
                 'A Modal nao esta configurada. Na pasta da Pipi, rode: '
                 'python usar_modal.py (ou preencha o cloudflare.json)')
 
-        caminho, segundos, licenca, extra = _desenhar(jid, prompt, payload)
+        if payload.get('auto_enhance') and not payload.get('prompt_final'):
+            with LOCK:
+                JOBS[jid]['estado'] = 'o Bigode está aprimorando o prompt'
+            try:
+                texto, prompt_modelo = escritor.escrever(
+                    prompt_original, formato=str(payload.get('formato') or ''))
+                if texto and str(texto).strip():
+                    prompt_final = str(texto).strip()
+                else:
+                    prompt_aviso = 'O escritor não devolveu um prompt novo; usei seu texto original.'
+            except Exception as exc:
+                prompt_aviso = 'O Bigode não pôde aprimorar o prompt: %s. Usei seu texto original.' % str(exc)[:180]
+
+        caminho, segundos, licenca, extra = _desenhar(jid, prompt_final, payload)
 
         # O QUE VAI PARA A TELA E UM ENDERECO, NAO UM CAMINHO   (13/09)
         #
@@ -395,7 +428,11 @@ def run(jid, prompt, payload):
                              teto_tokens=(extra or {}).get('teto_tokens', 256),
                              cortou=bool((extra or {}).get('cortou')),
                              motor=(extra or {}).get('motor', 'Modal'),
-                             aviso=(extra or {}).get('aviso', ''))
+                             aviso=(extra or {}).get('aviso', ''),
+                             prompt_original=prompt_original,
+                             prompt_final=prompt_final,
+                             prompt_modelo=prompt_modelo,
+                             prompt_aviso=prompt_aviso)
     except Exception as exc:
         with LOCK:
             JOBS[jid].update(estado='erro', erro=str(exc))
@@ -418,21 +455,60 @@ def job(prompt, payload):
 # a Pipi abre SEM login em vez de trancar. Aqui nao ha dado de terceiro e
 # ela escuta so em 127.0.0.1 -- ficar trancado fora da propria ferramenta
 # por causa de um import seria estrago maior do que o risco evitado.
+# FAIL-CLOSED: SE O LOGIN QUEBRA, A PORTA FECHA          (04/10/2026)
+#
+#   Esta classe devolvia `autorizado = True` quando o `login_venure` nao
+#   importava. O raciocinio escrito acima era: "nao ha dado de terceiro, e
+#   ela escuta so em 127.0.0.1".
+#
+#   Os dois argumentos caem:
+#
+#     . O `usuarios.json` e COMPARTILHADO com o Bigode. Ha e-mail e hash de
+#       senha ali dentro -- dado de terceiro existe.
+#
+#     . "Escuta so em 127.0.0.1" foi o mesmo raciocinio que abriu o buraco
+#       no cerebro.py, consertado hoje: o SEU NAVEGADOR tambem e 127.0.0.1.
+#       Uma aba qualquer podia chamar a Pipi.
+#
+#   E o pior do fail-open nao e o risco em si: e que ele acontece JUSTO
+#   quando algo ja esta errado. Um arquivo renomeado, uma permissao, um erro
+#   de sintaxe -- e a tranca se abre sozinha, em silencio, no momento de
+#   maior confusao.
+#
+#   A VALVULA, PARA VOCE NAO FICAR TRANCADO
+#       O medo do comentario antigo era legitimo. Entao existe uma saida
+#       EXPLICITA, escrita por voce e nao por acidente:
+#
+#           set PIPI_SEM_LOGIN=1  &&  pipi.bat
+#
+#       Decisao consciente, com nome, visivel no comando. Diferente de uma
+#       excecao de import decidindo isso por conta propria.
+import os as _os
+
+_DESTRAVADA = str(_os.environ.get("PIPI_SEM_LOGIN", "")).strip() in ("1", "sim", "true")
+
 try:
     import login_venure
 except Exception as _e_login:
     class _SemLogin:
         @staticmethod
         def ligado():
-            return False
+            return not _DESTRAVADA
 
         @staticmethod
         def autorizado(h):
-            return True
+            return _DESTRAVADA
 
         @staticmethod
         def motivo():
-            return 'login_venure indisponivel: %s' % _e_login
+            if _DESTRAVADA:
+                return ('login_venure indisponivel (%s), mas PIPI_SEM_LOGIN=1 '
+                        'esta ligado: entrando sem senha, a seu pedido.'
+                        % _e_login)
+            return ('O modulo de login nao carregou (%s), entao a Pipi esta '
+                    'TRANCADA por seguranca. Conserte o login_venure.py, ou '
+                    'rode com  set PIPI_SEM_LOGIN=1  se quiser entrar assim '
+                    'mesmo.' % _e_login)
 
         @staticmethod
         def sessao(h):
@@ -452,6 +528,92 @@ except Exception as _e_login:
             return ''
 
     login_venure = _SemLogin()
+
+# SEM LOGIN DE VERDADE                                    (24/11/2026)
+#
+#   O pipi.bat ja ligava PIPI_SEM_LOGIN=1, mas a valvula so valia quando o
+#   login_venure FALHAVA ao carregar. Com o modulo carregando certo, a tela
+#   de entrar continuava aparecendo. Agora a valvula vale sempre: com
+#   PIPI_SEM_LOGIN=1 a Pipi abre direto, sem senha.
+#
+#   No lugar da senha fica a conferencia de origem (Handler._origem_ok):
+#   so a propria tela da Pipi e o Bigode (servidor) conseguem usar a API.
+#   Uma aba de outro site no seu navegador e recusada.
+if _DESTRAVADA:
+    class _Livre:
+        @staticmethod
+        def ligado():
+            return False
+
+        @staticmethod
+        def autorizado(h):
+            return True
+
+        @staticmethod
+        def motivo():
+            return ''
+
+        @staticmethod
+        def sessao(h):
+            return None
+
+        @staticmethod
+        def entrar(email, senha):
+            return False, 'A Pipi esta sem login nesta maquina.'
+
+        @staticmethod
+        def sair(h):
+            return ''
+
+    login_venure = _Livre()
+
+
+# ══════════════════════════════════════════════════════════════════════
+# FREIO NAS TENTATIVAS DE LOGIN                           (04/10/2026)
+# ══════════════════════════════════════════════════════════════════════
+#
+#   O `/api/entrar` aceitava tentativas sem limite. O `usuarios.json` e o
+#   MESMO do Bigode -- entao a porta 7300 da Pipi era uma segunda entrada,
+#   sem tranca, para as credenciais que o Bigode protege com cuidado.
+#
+#   Uma senha de 8 caracteres cai em horas com tentativas ilimitadas. Com
+#   este freio, leva anos.
+#
+#   POR QUE ESPERA CRESCENTE E NAO BLOQUEIO SECO
+#       Bloquear por 5 minutos no quinto erro pune voce, que errou a senha
+#       cinco vezes num dia ruim, tanto quanto pune o atacante. A espera que
+#       dobra (1s, 2s, 4s, 8s...) quase nao se sente em erro humano e torna
+#       a forca bruta inviavel ja na vigesima tentativa.
+#
+#   Em memoria, de proposito: reiniciar a Pipi zera. Quem reinicia e voce,
+#   na sua maquina -- nao o atacante.
+_FALHAS_LOGIN = {}
+_TRAVA_LOGIN = threading.Lock()
+_JANELA_FALHAS = 900          # esquece a falha depois de 15 minutos
+
+
+def _espera_login(quem):
+    """Segundos que este IP ainda precisa esperar. 0 = pode tentar."""
+    agora = time.time()
+    with _TRAVA_LOGIN:
+        falhas = [t for t in _FALHAS_LOGIN.get(quem, [])
+                  if agora - t < _JANELA_FALHAS]
+        _FALHAS_LOGIN[quem] = falhas
+        if len(falhas) < 3:       # as tres primeiras passam direto
+            return 0
+        atraso = min(2 ** (len(falhas) - 3), 300)     # 1,2,4,8… ate 5 min
+        falta = atraso - (agora - falhas[-1])
+        return int(falta) + 1 if falta > 0 else 0
+
+
+def _login_falhou(quem):
+    with _TRAVA_LOGIN:
+        _FALHAS_LOGIN.setdefault(quem, []).append(time.time())
+
+
+def _login_ok(quem):
+    with _TRAVA_LOGIN:
+        _FALHAS_LOGIN.pop(quem, None)
 
 
 # ----------------------------------------------------------------------
@@ -606,11 +768,19 @@ def enviar_arquivo(h, caminho):
     h.wfile.write(dados)
 
 
+def _com_tecnologia(data):
+    if isinstance(data, dict):
+        data = dict(data)
+        data.setdefault('tecnologia', 'Venure.com.br - Tecnologia')
+    return data
+
+
 def send_json(h, status, data):
-    raw = json.dumps(data, ensure_ascii=False).encode()
+    raw = json.dumps(_com_tecnologia(data), ensure_ascii=False).encode()
     try:
         h.send_response(status)
         h.send_header('Content-Type', 'application/json; charset=utf-8')
+        h.send_header('X-Powered-By', 'Venure.com.br - Tecnologia')
         h.send_header('Content-Length', str(len(raw)))
         h.end_headers()
         h.wfile.write(raw)
@@ -619,9 +789,10 @@ def send_json(h, status, data):
 
 
 def send_json_cookie(h, status, data, cookie):
-    raw = json.dumps(data, ensure_ascii=False).encode()
+    raw = json.dumps(_com_tecnologia(data), ensure_ascii=False).encode()
     h.send_response(status)
     h.send_header('Content-Type', 'application/json; charset=utf-8')
+    h.send_header('X-Powered-By', 'Venure.com.br - Tecnologia')
     if cookie:
         h.send_header('Set-Cookie', cookie)
     h.send_header('Content-Length', str(len(raw)))
@@ -642,7 +813,28 @@ class Handler(BaseHTTPRequestHandler):
     def _livre(self, path):
         return any(path == r or path.startswith(r) for r in self.LIVRES)
 
+    def _origem_ok(self):
+        """Sem senha, quem pode falar com a Pipi?
+
+        So a propria tela (mesma porta, em 127.0.0.1 ou localhost) e
+        programas desta maquina, como o Bigode, que nao mandam Origin.
+        Recusa outro site aberto no navegador (Origin diferente) e o truque
+        de DNS que aponta um dominio para 127.0.0.1 (Host diferente)."""
+        porta = str(self.server.server_address[1])
+        casa = ('127.0.0.1:' + porta, 'localhost:' + porta)
+        host = (self.headers.get('Host') or '').strip().lower()
+        if host and host not in casa:
+            return False
+        origem = (self.headers.get('Origin') or '').strip().lower()
+        if origem and origem not in tuple('http://' + c for c in casa):
+            return False
+        return True
+
     def _barrado(self, path):
+        if _DESTRAVADA and not self._origem_ok():
+            send_json(self, 403, {'ok': False,
+                                  'erro': 'Pedido de fora da Pipi recusado.'})
+            return True
         if self._livre(path):
             return False
         if login_venure.autorizado(self):
@@ -722,7 +914,7 @@ class Handler(BaseHTTPRequestHandler):
         # As imagens que a Pipi produziu.
         if path.startswith('/producao/'):
             alvo = (OUT / path[len('/producao/'):]).resolve()
-            if str(alvo).startswith(str(OUT.resolve())) and alvo.is_file():
+            if alvo.is_relative_to(OUT.resolve()) and alvo.is_file():
                 return enviar_arquivo(self, alvo)
             return send_json(self, 404, {'ok': False, 'erro': 'imagem não encontrada'})
 
@@ -816,11 +1008,12 @@ class Handler(BaseHTTPRequestHandler):
             if not prompt:
                 return send_json(self, 400, {'ok': False,
                                              'erro': 'informe a descrição'})
-            if not modal_cliente.configurado():
+            # 29/09: com a Cloudflare como reserva, basta UM dos dois.
+            if not modal_cliente.configurado() and not _cloudflare_pronta():
                 return send_json(self, 200, {
                     'ok': False,
                     'erro': 'a Pipi está aberta, mas sem motor. '
-                            'Rode: python usar_modal.py'})
+                            'Rode: python usar_modal.py (ou preencha o cloudflare.json)'})
 
             jid = job(prompt, corpo_p)
             # Espera aqui, sincrono, ate 10 minutos. Quem chamou foi o
@@ -851,7 +1044,8 @@ class Handler(BaseHTTPRequestHandler):
                                          'erro': 'a imagem não ficou pronta em 10 min'})
 
         if path not in ('/api/entrar', '/api/sair', '/api/imagens/job',
-                        '/api/apagar', '/api/prompt'):
+                        '/api/apagar', '/api/prompt', '/api/roteiro',
+                        '/api/video-local', '/api/video-i2v', '/api/upscale'):
             return send_json(self, 404, {'ok': False, 'erro': 'rota não encontrada'})
 
         try:
@@ -861,10 +1055,24 @@ class Handler(BaseHTTPRequestHandler):
             return send_json(self, 400, {'ok': False, 'erro': 'JSON inválido'})
 
         if path == '/api/entrar':
+            quem = str(self.client_address[0])
+            espera = _espera_login(quem)
+            if espera:
+                return send_json(self, 429, {
+                    'ok': False,
+                    'erro': 'Muitas tentativas. Espere %d segundo%s.'
+                            % (espera, '' if espera == 1 else 's')})
+
             ok, r = login_venure.entrar(str(corpo.get('email', '')),
                                         str(corpo.get('senha', '')))
             if ok:
+                _login_ok(quem)
                 return send_json_cookie(self, 200, {'ok': True}, r)
+
+            _login_falhou(quem)
+            # Um segundo de atraso em CADA falha. Não incomoda quem errou a
+            # senha de verdade e estraga a conta de quem tenta mil por minuto.
+            time.sleep(1)
             return send_json(self, 401, {'ok': False, 'erro': r})
 
         if path == '/api/sair':
@@ -890,6 +1098,39 @@ class Handler(BaseHTTPRequestHandler):
                                              'erro': str(exc)[:300]})
             return send_json(self, 200, {'ok': True, 'prompt': texto,
                                          'modelo': modelo})
+
+        # Roteiro, vídeo, image-to-video e upscale usam apenas arquivos
+        # dentro de producao/; a tela não envia caminhos arbitrários.
+        # Liberacao via Sessao Web OU Ponte Segura do Bigode
+        if path in ('/api/roteiro', '/api/video-local', '/api/video-i2v', '/api/upscale'):
+            cabecalho_ponte = self.headers.get(ponte.CABECALHO, "")
+            ok_ponte = bool(cabecalho_ponte and cabecalho_ponte == ponte.segredo())
+            if not ok_ponte and self._barrado(path):
+                return
+            if not pipi_pipeline:
+                return send_json(self, 503, {'ok': False,
+                                             'erro': 'pipeline multimídia indisponível: %s' % str(_erro_midia)[:180]})
+            try:
+                if path == '/api/roteiro':
+                    result = pipi_pipeline.gerar_roteiro(
+                        str(corpo.get('conceito') or ''),
+                        str(corpo.get('imagem_nome') or ''))
+                elif path == '/api/video-local':
+                    result = pipi_pipeline.gerar_video_local(
+                        str(corpo.get('imagem_nome') or ''),
+                        str(corpo.get('narracao') or ''),
+                        int(corpo.get('duracao') or 20))
+                elif path == '/api/video-i2v':
+                    result = pipi_pipeline.gerar_video_i2v(
+                        str(corpo.get('imagem_nome') or ''),
+                        str(corpo.get('prompt') or ''),
+                        int(corpo.get('duracao') or 5))
+                else:
+                    result = pipi_pipeline.upscale_4x(
+                        str(corpo.get('imagem_nome') or ''))
+                return send_json(self, 200, result)
+            except Exception as exc:
+                return send_json(self, 400, {'ok': False, 'erro': str(exc)[:500]})
 
         if path == '/api/apagar':
             # SO DENTRO DE producao\, E SO O NOME DO ARQUIVO      (17/09)
@@ -937,6 +1178,39 @@ if __name__ == '__main__':
     #   Agora o padrao e so esta maquina. Para abrir no celular na mesma
     #   rede, de proposito:  set PIPI_ABRIR_REDE=1
     endereco = '0.0.0.0' if os.environ.get('PIPI_ABRIR_REDE') else '127.0.0.1'
+
+    # ── A COMBINAÇÃO PROIBIDA ───────────────────────────────── (04/10/2026)
+    #
+    #   `PIPI_SEM_LOGIN=1` passou a ser ligado pelo pipi.bat, para o Fred
+    #   não ficar preso fora do estúdio dele na própria máquina. Isso é
+    #   aceitável porque o endereço padrão é 127.0.0.1.
+    #
+    #   Mas as duas válvulas juntas -- aberta na rede E sem senha --
+    #   entregariam o estúdio de imagem e o crédito da Modal para qualquer
+    #   aparelho do wi-fi. Não é cenário teórico: basta alguém, meses
+    #   depois, ligar `PIPI_ABRIR_REDE` para mostrar a Pipi no celular e
+    #   não lembrar que o login está desligado no .bat.
+    #
+    #   FALHA FECHANDO: em vez de escolher silenciosamente uma das duas, o
+    #   servidor se RECUSA A SUBIR e diz qual linha apagar. Conforto não
+    #   vira porta de entrada por esquecimento.
+    if _DESTRAVADA and endereco == '0.0.0.0':
+        print()
+        print('  NAO VOU SUBIR ASSIM.')
+        print()
+        print('  Estao ligados ao mesmo tempo:')
+        print('    PIPI_SEM_LOGIN  -> qualquer um entra sem senha')
+        print('    PIPI_ABRIR_REDE -> qualquer aparelho da rede alcanca')
+        print()
+        print('  Juntos, isso abre o seu estudio de imagem e o seu credito')
+        print('  da Modal para todo o wi-fi. Escolha um dos dois:')
+        print()
+        print('    . para usar no celular da sua rede: apague a linha')
+        print('      set "PIPI_SEM_LOGIN=1"  do pipi.bat e entre com senha')
+        print()
+        print('    . para usar so neste computador: nao ligue PIPI_ABRIR_REDE')
+        print()
+        raise SystemExit(2)
 
     # A PONTE NASCE AQUI, E NAO NO PRIMEIRO PEDIDO             (18/09)
     #
