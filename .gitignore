@@ -65,3 +65,6 @@ cloudflare.json
 
 # Video (13/12): endereco do gerador de video na Modal
 modal_video.json
+
+# Modelos baixados no PC (13/12): ex. modelos/RealESRGAN_x4plus.pth, 64 MB
+*.pth
