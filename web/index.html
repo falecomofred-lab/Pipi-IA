@@ -322,6 +322,40 @@ h1{font-size:clamp(25px,5.4vw,36px);line-height:1.05;margin:10px 0 5px;
 .rodape .direitos{display:block;margin-top:7px;color:#4A3F48;font-size:10px;
   line-height:1.5;max-width:460px;margin-left:auto;margin-right:auto}
 
+/* ---------- imagem | video ----------------------------------- (13/12) ──
+   Duas abas num botao so, no topo do cartao. O resto do cartao e o mesmo:
+   escrever, melhorar com o Bigode, escolher o formato, criar. Muda o que
+   muda (duracao, qualidade, a imagem de partida) e nada mais -- quem ja
+   sabe fazer imagem ja sabe fazer video.                                */
+.modo{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;
+  margin:0 0 15px;border-radius:12px;background:rgba(0,0,0,.28);
+  border:1px solid var(--linha2)}
+.modo button{min-height:40px;border-radius:9px;font-weight:650;font-size:14px;
+  color:var(--txt2);transition:background-color .18s,color .18s}
+.modo button[aria-pressed="true"]{background:rgba(var(--ac-rgb),.22);color:var(--ac2)}
+.modo button:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+[hidden]{display:none!important}
+.partida{display:flex;align-items:center;gap:11px;padding:9px;border-radius:11px;
+  border:1px solid var(--linha2);background:rgba(0,0,0,.2)}
+.partida img{width:52px;height:52px;object-fit:cover;border-radius:8px;flex-shrink:0}
+.partida span{flex:1;font-size:12.5px;color:var(--txt2);overflow-wrap:anywhere}
+.partida button{color:var(--ac2);font-size:12px;padding:6px 8px;border-radius:8px}
+.partida button:hover{background:rgba(255,255,255,.05)}
+.resultado video{display:block;width:100%;height:auto;border-radius:15px;
+  background:#000;box-shadow:0 16px 42px rgba(0,0,0,.45)}
+.tijolo video{width:100%;height:100%;object-fit:cover;display:block}
+.tijolo .eh-video{position:absolute;left:5px;top:5px;padding:1px 6px;border-radius:6px;
+  font-size:10px;font-weight:700;color:var(--ac2);background:rgba(8,6,9,.66);
+  pointer-events:none}
+.tijolo .animar{position:absolute;left:5px;top:5px;padding:3px 7px;border-radius:7px;
+  font-size:10.5px;font-weight:650;color:var(--ac2);background:rgba(8,6,9,.7);
+  border:1px solid rgba(255,255,255,.14);opacity:0;transition:opacity .15s}
+.tijolo:hover .animar,.tijolo:focus-within .animar{opacity:1}
+.lupaVeu video{max-width:100%;max-height:100%;border-radius:13px;
+  box-shadow:0 20px 60px rgba(0,0,0,.6)}
+@media(hover:none){ .tijolo .animar{opacity:1} }
+@media(prefers-reduced-motion:reduce){ .tijolo video{display:none} }
+
 @media(max-width:620px){
   .par{grid-template-columns:1fr}
   .coluna{padding:15px 14px 8px}
@@ -372,7 +406,7 @@ h1{font-size:clamp(25px,5.4vw,36px);line-height:1.05;margin:10px 0 5px;
     <div class="abertura">
       <img src="/img/pipi_gata_transparente.png" alt="Pipi IA" onerror="this.remove()">
       <h1>Escreva. Ela desenha.</h1>
-      <p>Imagens em qualidade comercial, a partir de uma frase em português.</p>
+      <p>Imagens e vídeos em qualidade comercial, a partir de uma frase em português.</p>
     </div>
 
     <div id="recado"></div>
@@ -410,10 +444,14 @@ h1{font-size:clamp(25px,5.4vw,36px);line-height:1.05;margin:10px 0 5px;
     </div>
 
     <div class="cartao vidro vidro-toque">
-      <div class="et">Criar imagem</div>
+      <div class="modo" role="group" aria-label="O que criar">
+        <button type="button" id="abaImagem" aria-pressed="true" onclick="mudarModo('imagem')">Imagem</button>
+        <button type="button" id="abaVideo" aria-pressed="false" onclick="mudarModo('video')">Vídeo</button>
+      </div>
+      <div id="recadoVideo" hidden></div>
 
       <div class="campo">
-        <label for="prompt">O que você quer ver?</label>
+        <label for="prompt" id="rotPrompt">O que você quer ver?</label>
         <textarea id="prompt" placeholder="Um café ao amanhecer, luz quente entrando pela janela, vista de cima, fotografia"></textarea>
         <div class="linhaVoz">
           <button class="mic" id="btMic" onclick="alternarVoz()"
@@ -443,6 +481,36 @@ h1{font-size:clamp(25px,5.4vw,36px);line-height:1.05;margin:10px 0 5px;
         </div>
       </div>
 
+      <!-- A IMAGEM DE PARTIDA                                  (13/12)
+           Escolhida no mosaico, pelo botao "Animar". Com ela, o video
+           comeca exatamente nesta imagem -- a que voce ja aprovou. -->
+      <div class="campo" data-modo="video" hidden>
+        <label>Começar de uma imagem <span class="aj" style="display:inline">(opcional)</span></label>
+        <div class="partida" id="partida">
+          <span>Nenhuma. Para animar uma imagem sua, toque em <b>Animar</b> nela, em Suas criações.</span>
+        </div>
+      </div>
+
+      <div class="par" data-modo="video" hidden>
+        <div class="campo">
+          <label for="duracao">Duração</label>
+          <select id="duracao">
+            <option value="2">2 segundos</option>
+            <option value="3" selected>3 segundos</option>
+            <option value="5">5 segundos</option>
+          </select>
+        </div>
+        <div class="campo">
+          <label for="qualidade">Qualidade</label>
+          <select id="qualidade">
+            <option value="rascunho">Rascunho · mais rápido</option>
+            <option value="padrao" selected>Padrão</option>
+            <option value="maxima">Máxima · mais lento</option>
+          </select>
+          <span class="aj">Teste a ideia em rascunho; refaça em padrão a que ficar boa.</span>
+        </div>
+      </div>
+
       <div class="par">
         <div class="campo">
           <label for="formato">Formato</label>
@@ -461,7 +529,7 @@ h1{font-size:clamp(25px,5.4vw,36px);line-height:1.05;margin:10px 0 5px;
         </div>
       </div>
 
-      <button class="bt" id="btCriar" onclick="gerar()">Criar imagem</button>
+      <button class="bt" id="btCriar" onclick="criar()">Criar imagem</button>
 
       <!-- A marca respirando enquanto o motor trabalha. A animacao vem
            do venure.css, a mesma que o Bigode usa ao raciocinar. -->
@@ -504,8 +572,9 @@ h1{font-size:clamp(25px,5.4vw,36px);line-height:1.05;margin:10px 0 5px;
   <span class="direitos">
     © <span id="ano">2026</span> Venure. Pipi IA é uma marca da Venure.
     Todos os direitos reservados.<br>
-    <b>As imagens que você cria são suas</b> — uso comercial liberado, sem
-    royalties. Geradas com FLUX.1-schnell, licença Apache 2.0.
+    <b>As imagens e os vídeos que você cria são seus</b> — uso comercial
+    liberado, sem royalties. Imagens com FLUX.1-schnell e vídeos com
+    Wan2.2-TI2V-5B, os dois sob licença Apache 2.0.
   </span>
 </div>
 
@@ -514,6 +583,66 @@ const $=id=>document.getElementById(id);
 const esc=t=>{const d=document.createElement('div');d.textContent=t??'';return d.innerHTML};
 const escA=t=>esc(t).replace(/"/g,'&quot;');
 let PRECO_SEG=0.000542;   // sobrescrito pelo servidor em /api/estado
+
+/* ---------- imagem | video ------------------------------------ (13/12)
+   O modo vive aqui e decide tres coisas: que campos aparecem, que
+   formatos o seletor oferece e para onde o botao manda o pedido. */
+let MODO='imagem', VIDEO={pronto:false}, PARTIDA=null;
+const FORMATOS_IMAGEM=[
+  ['quadrado','Quadrado · 1024×1024'],['retrato','Retrato · 832×1216'],
+  ['paisagem','Paisagem · 1216×832'],['story','Story · 768×1344'],
+  ['capa','Capa · 1344×768']];
+const FORMATOS_VIDEO=[
+  ['paisagem','Paisagem · 1280×704'],['story','Story / Reels · 704×1280'],
+  ['quadrado','Quadrado · 960×960']];
+function mudarModo(m){
+  MODO=m==='video'?'video':'imagem';
+  $('abaImagem').setAttribute('aria-pressed',MODO==='imagem');
+  $('abaVideo').setAttribute('aria-pressed',MODO==='video');
+  document.querySelectorAll('[data-modo]').forEach(el=>{
+    el.hidden=el.dataset.modo!==MODO; });
+  const antes=$('formato').value;
+  const lista=MODO==='video'?FORMATOS_VIDEO:FORMATOS_IMAGEM;
+  $('formato').innerHTML=lista.map(([v,t])=>
+    '<option value="'+v+'">'+esc(t)+'</option>').join('');
+  if(lista.some(([v])=>v===antes)) $('formato').value=antes;
+  $('rotPrompt').textContent=MODO==='video'
+    ? 'O que acontece na cena? Diga o que se mexe.'
+    : 'O que você quer ver?';
+  $('prompt').placeholder=MODO==='video'
+    ? 'A gata laranja pisca devagar e vira a cabeça para a câmera, luz de janela'
+    : 'Um café ao amanhecer, luz quente entrando pela janela, vista de cima, fotografia';
+  $('btCriar').textContent=MODO==='video'?'Criar vídeo':'Criar imagem';
+  // O prompt em ingles foi escrito para o outro motor: nao serve aqui.
+  if($('promptFinal').value) descartarFinal();
+  pintarRecadoVideo();
+}
+function pintarRecadoVideo(){
+  const r=$('recadoVideo');
+  if(MODO!=='video'||VIDEO.pronto){ r.hidden=true; r.innerHTML='';
+    $('btCriar').disabled=desenhando; return; }
+  r.hidden=false;
+  r.innerHTML='<div class="recado vidro"><b>O vídeo ainda não está ligado</b>'+
+    'Na pasta da Pipi, rode <code>python -m modal deploy modal_pipi_video.py</code> '+
+    'e depois <code>python usar_modal_video.py</code>. A imagem continua funcionando.'+
+    (VIDEO.motivo?'<br><small>'+esc(VIDEO.motivo)+'</small>':'')+'</div>';
+  $('btCriar').disabled=true;
+}
+function animar(nome,url){
+  PARTIDA={nome,url};
+  if(MODO!=='video') mudarModo('video');
+  $('partida').innerHTML='<img src="'+escA(url)+'" alt="">'+
+    '<span>O vídeo começa nesta imagem. Agora descreva o movimento.</span>'+
+    '<button type="button" onclick="tirarPartida()">Tirar</button>';
+  $('prompt').focus();
+  $('prompt').scrollIntoView({behavior:'smooth',block:'center'});
+}
+function tirarPartida(){
+  PARTIDA=null;
+  $('partida').innerHTML='<span>Nenhuma. Para animar uma imagem sua, toque em '+
+    '<b>Animar</b> nela, em Suas criações.</span>';
+}
+function criar(){ return MODO==='video'?gerarVideo():gerar(); }
 
 /* ---------- entrar ---------- */
 async function conferirLogin(){
@@ -557,6 +686,8 @@ async function carregar(){
   try{
     const d=await(await fetch('/api/estado')).json();
     if(d.preco_segundo) PRECO_SEG=d.preco_segundo;
+    VIDEO=d.video||{pronto:false};
+    pintarRecadoVideo();
     if(d.palavras_max) PALAVRAS_MAX=d.palavras_max;
     // O botao so aparece quando ha com o que melhorar: sem o Bigode ao
     // lado, um botao que sempre falha e pior do que botao nenhum.
@@ -709,6 +840,67 @@ async function gerar(){
   carregar();
 }
 
+/* ---------- gerar video ---------------------------------------- (13/12)
+   O mesmo caminho da imagem: pede, recebe um job, pergunta de 3 em 3 s.
+   O teto de espera e maior (30 min) porque a primeira vez a Modal ainda
+   baixa o modelo, e um video de 5 s em qualidade maxima leva minutos. */
+async function gerarVideo(){
+  const final=$('promptFinal').value.trim();
+  const meu=$('prompt').value.trim();
+  const prompt=final||meu;
+  if(!prompt){ viva(true,'Descreva o movimento antes.'); setTimeout(()=>viva(false),2200); return; }
+
+  const b=$('btCriar'); b.disabled=true; $('resultado').innerHTML='';
+  desenhando=true;
+  $('ponto').className='ponto trabalhando';
+  $('txtEstado').textContent='filmando';
+  viva(true,'Acordando a placa');
+  try{
+    const r=await(await fetch('/api/videos/job',{method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({descricao:prompt,formato:$('formato').value,
+        duracao:+$('duracao').value,qualidade:$('qualidade').value,
+        semente:+$('semente').value||0,
+        imagem_nome:PARTIDA?PARTIDA.nome:''})})).json();
+    if(!r.job_id){
+      viva(false);
+      $('resultado').innerHTML='<div class="ruim">'+esc(r.erro||'Não consegui iniciar.')+'</div>';
+    }else{
+      for(let i=0;i<600;i++){
+        await new Promise(x=>setTimeout(x,3000));
+        const j=await(await fetch('/api/videos/job/'+encodeURIComponent(r.job_id))).json();
+        if(j.estado==='concluido'){
+          viva(false);
+          let ficha='';
+          if(j.segundos!=null){
+            const custo=(j.custo_usd!=null)?j.custo_usd:(j.segundos*PRECO_SEG);
+            ficha='<div class="ficha"><span>'+esc(String(j.segundos))+'s na placa</span>'+
+                  '<span>≈ US$ '+custo.toFixed(4)+'</span>'+
+                  (j.pico_vram_gb!=null?'<span>'+esc(String(j.pico_vram_gb))+' GB de memória</span>':'')+
+                  '<span>salvo em producao\\'+esc(j.nome||'')+'</span></div>';
+          }
+          $('resultado').innerHTML='<video src="'+escA(String(j.resultado||''))+'" '+
+            'controls autoplay loop muted playsinline></video>'+ficha;
+          carregarMosaico();
+          break;
+        }
+        if(j.estado==='erro'){
+          viva(false);
+          $('resultado').innerHTML='<div class="ruim">'+esc(j.erro||'Sem resposta')+'</div>';
+          break;
+        }
+        viva(true,esc(j.estado||'filmando').replace(/&amp;/g,'&'));
+      }
+    }
+  }catch(e){
+    viva(false);
+    $('resultado').innerHTML='<div class="ruim">Falha de conexão: '+esc(String(e))+'</div>';
+  }
+  desenhando=false;
+  b.disabled=false;
+  carregar();
+}
+
 /* ---------- historico desta sessao ---------- */
 /* GUARDA A IDEIA, O PROMPT FINAL E A SEMENTE               (17/09)
    Guardar so a frase deixava cada imagem boa impossivel de repetir: sem
@@ -776,7 +968,7 @@ async function melhorar(){
   try{
     const r=await(await fetch('/api/prompt',{method:'POST',
       headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({ideia,formato:$('formato').value})})).json();
+      body:JSON.stringify({ideia,formato:$('formato').value,tipo:MODO})})).json();
     if(r.ok&&r.prompt){
       $('promptFinal').value=r.prompt;
       $('caixaFinal').style.display='';
@@ -907,15 +1099,26 @@ async function carregarMosaico(){
       : '';
     return;
   }
-  $('mosaico').innerHTML=itens.map(x=>
-    '<div class="tijolo">'+
-      '<img src="'+escA(x.url)+'" alt="'+escA(x.nome)+'" loading="lazy">'+
-      '<button class="lupa" onclick="ampliar(\''+escA(x.url)+'\')" '+
+  /* VIDEO NO MOSAICO                                       (13/12)
+     O tijolo de video toca mudo e em loop, como o Instagram faz -- e um
+     selo diz que e video. O de imagem ganha o botao "Animar", que leva a
+     imagem para a aba Video como primeiro quadro. */
+  $('mosaico').innerHTML=itens.map(x=>{
+    const ehVideo=x.tipo==='video';
+    return '<div class="tijolo">'+
+      (ehVideo
+        ? '<video src="'+escA(x.url)+'" muted loop autoplay playsinline preload="metadata"></video>'
+        : '<img src="'+escA(x.url)+'" alt="'+escA(x.nome)+'" loading="lazy">')+
+      '<button class="lupa" onclick="ampliar(\''+escA(x.url)+'\','+ehVideo+')" '+
         'aria-label="Ver maior"></button>'+
+      (ehVideo
+        ? '<span class="eh-video">vídeo</span>'
+        : '<button class="animar" onclick="animar(\''+escA(x.nome)+'\',\''+escA(x.url)+'\')" '+
+            'title="Fazer um vídeo a partir desta imagem">Animar</button>')+
       '<button class="apagar" onclick="apagar(\''+escA(x.nome)+'\')" '+
         'title="Excluir esta imagem" aria-label="Excluir">&times;</button>'+
       '<span class="quando">'+esc(x.quando)+'</span>'+
-    '</div>').join('');
+    '</div>';}).join('');
   /* A PASTA JA E O GOOGLE DRIVE                            (17/09)
      A producao/ fica dentro de G:\Meu Drive -- ou seja, o mosaico ja e o
      espelho da pasta do Drive, sem nenhuma sincronia extra: o Drive faz
@@ -925,7 +1128,7 @@ async function carregarMosaico(){
      com cliente. Ele so aparece se houver um endereco configurado --
      link quebrado num produto e pior do que link nenhum. */
   $('barraMosaico').innerHTML=
-    '<span>'+itens.length+' imagem'+(itens.length>1?'ns':'')+
+    '<span>'+itens.length+' criaç'+(itens.length>1?'ões':'ão')+
       ' · '+esc(d.tamanho||'')+'</span>'+
     (d.drive ? '<a href="'+escA(d.drive)+'" target="_blank" rel="noopener">'+
                'Abrir a pasta no Google Drive</a>' : '')+
@@ -933,10 +1136,12 @@ async function carregarMosaico(){
     '<button onclick="carregarMosaico()">Atualizar</button>';
 }
 
-function ampliar(url){
+function ampliar(url,ehVideo){
   const v=document.createElement('div');
   v.className='lupaVeu';
-  v.innerHTML='<img src="'+escA(url)+'" alt="">';
+  v.innerHTML=ehVideo
+    ? '<video src="'+escA(url)+'" controls autoplay loop playsinline onclick="event.stopPropagation()"></video>'
+    : '<img src="'+escA(url)+'" alt="">';
   v.onclick=()=>v.remove();
   document.body.appendChild(v);
 }

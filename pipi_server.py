@@ -99,6 +99,33 @@ except Exception as _erro_ponte:
 
     ponte = _PonteAusente()
 
+# O VIDEO E OPCIONAL                                          (13/12)
+#
+#     Mesmo raciocinio da ponte e do escritor: se o modulo do video nao
+#     carregar, a Pipi abre e continua desenhando. So a aba Video avisa.
+try:
+    import modal_video_cliente
+except Exception as _erro_video:
+    class _VideoAusente:
+        _porque = str(_erro_video)
+        MODELO = 'Wan2.2-TI2V-5B'
+        LICENCA = ''
+
+        @staticmethod
+        def configurado():
+            return False
+
+        @classmethod
+        def status(cls):
+            return {'configurado': False,
+                    'erro': 'modal_video_cliente indisponivel: ' + cls._porque}
+
+        @classmethod
+        def gerar(cls, *a, **k):
+            raise RuntimeError('video indisponivel: ' + cls._porque)
+
+    modal_video_cliente = _VideoAusente()
+
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / 'web'
 OUT = ROOT / 'producao'
@@ -307,6 +334,8 @@ def painel():
         'palavras_max': 120,
         # Reserva gratuita (29/09): mesmo FLUX.1-schnell na Cloudflare.
         'reserva': 'Cloudflare Workers AI' if _cloudflare_pronta() else '',
+        # Video (13/12): a tela mostra a aba so com o gerador configurado.
+        'video': _painel_video(),
     }
     if not pronto:
         dados['motivo'] = (st.get('erro')
@@ -436,6 +465,102 @@ def run(jid, prompt, payload):
     except Exception as exc:
         with LOCK:
             JOBS[jid].update(estado='erro', erro=str(exc))
+
+
+# ----------------------------------------------------------------------
+# VIDEO                                                          (13/12)
+# ----------------------------------------------------------------------
+# A mesma fila e a mesma pasta das imagens: um job e um job, seja PNG ou
+# MP4. A tela pergunta pelo estado do mesmo jeito e o mosaico mostra tudo
+# junto, mais novo primeiro.
+#
+# A IMAGEM DE PARTIDA VEM POR NOME, NUNCA POR CAMINHO
+#   A tela manda "pipi_abc.png", e o arquivo e procurado SO dentro de
+#   producao\ -- a mesma dupla checagem do /api/apagar. Um "..\..\"
+#   vindo do navegador nao sai da pasta.
+VIDEO_FORMATOS = ('paisagem', 'story', 'quadrado')
+VIDEO_DURACOES = (2, 3, 5)
+VIDEO_QUALIDADES = ('rascunho', 'padrao', 'maxima')
+
+
+def _painel_video():
+    try:
+        st = modal_video_cliente.status()
+    except Exception as exc:
+        st = {'configurado': False, 'erro': str(exc)[:200]}
+    return {'pronto': bool(st.get('configurado')),
+            'modelo': getattr(modal_video_cliente, 'MODELO', 'Wan2.2-TI2V-5B'),
+            'licenca': getattr(modal_video_cliente, 'LICENCA', ''),
+            'formatos': list(VIDEO_FORMATOS),
+            'duracoes': list(VIDEO_DURACOES),
+            'qualidades': list(VIDEO_QUALIDADES),
+            'motivo': '' if st.get('configurado') else st.get('erro', '')}
+
+
+def imagem_de_partida(nome):
+    """Caminho de uma imagem de producao\\ pelo nome, ou None."""
+    nome = Path(str(nome or '')).name
+    if not nome:
+        return None
+    alvo = (OUT / nome).resolve()
+    if not str(alvo).startswith(str(OUT.resolve())):
+        return None
+    if not alvo.is_file() or alvo.suffix.lower() not in ('.png', '.jpg', '.jpeg', '.webp'):
+        return None
+    return alvo
+
+
+def run_video(jid, prompt, payload):
+    with LOCK:
+        JOBS[jid]['estado'] = 'acordando a placa'
+    try:
+        if not modal_video_cliente.configurado():
+            raise RuntimeError(
+                'O video nao esta configurado. Na pasta da Pipi, rode: '
+                'python usar_modal_video.py')
+        partida = None
+        if payload.get('imagem_nome'):
+            partida = imagem_de_partida(payload.get('imagem_nome'))
+            if partida is None:
+                raise RuntimeError('A imagem de partida nao esta mais na pasta producao.')
+        with LOCK:
+            JOBS[jid]['estado'] = ('dando movimento à imagem' if partida
+                                   else 'filmando')
+        destino = OUT / (jid + '.mp4')
+        caminho, ficha = modal_video_cliente.gerar(
+            prompt,
+            formato=str(payload.get('formato') or 'paisagem'),
+            duracao=int(payload.get('duracao') or 3),
+            qualidade=str(payload.get('qualidade') or 'padrao'),
+            semente=int(payload.get('semente') or 0),
+            imagem=str(partida) if partida else None,
+            destino=destino)
+        nome = Path(caminho).name
+        with LOCK:
+            JOBS[jid].update(estado='concluido', tipo='video',
+                             resultado='/producao/' + nome,
+                             arquivo=str(caminho), nome=nome,
+                             segundos=ficha.get('segundos'),
+                             custo_usd=ficha.get('custo_usd'),
+                             licenca=ficha.get('licenca', ''),
+                             duracao=ficha.get('duracao'),
+                             pico_vram_gb=ficha.get('pico_vram_gb'),
+                             partida=partida.name if partida else '',
+                             prompt_final=prompt)
+    except Exception as exc:
+        with LOCK:
+            JOBS[jid].update(estado='erro', erro=str(exc))
+
+
+def job_video(prompt, payload):
+    jid = 'pipi_video_' + uuid.uuid4().hex[:12]
+    with LOCK:
+        JOBS[jid] = {'id': jid, 'tipo': 'video', 'estado': 'fila',
+                     'criado_em': time.time(), 'prompt': prompt,
+                     'resultado': None, 'erro': ''}
+    threading.Thread(target=run_video, args=(jid, prompt, payload),
+                     daemon=True).start()
+    return jid
 
 
 def job(prompt, payload):
@@ -876,7 +1001,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 arquivos = [p for p in OUT.iterdir()
                             if p.is_file() and p.suffix.lower() in
-                            ('.png', '.jpg', '.jpeg', '.webp')]
+                            ('.png', '.jpg', '.jpeg', '.webp', '.mp4')]
                 arquivos.sort(key=lambda p: p.stat().st_mtime, reverse=True)
                 for p in arquivos[:120]:      # teto: 120 miniaturas bastam
                     st = p.stat()
@@ -884,6 +1009,7 @@ class Handler(BaseHTTPRequestHandler):
                     itens.append({
                         'nome': p.name,
                         'url': '/producao/' + p.name,
+                        'tipo': 'video' if p.suffix.lower() == '.mp4' else 'imagem',
                         'bytes': st.st_size,
                         'quando': time.strftime('%d/%m %H:%M',
                                                 time.localtime(st.st_mtime)),
@@ -902,7 +1028,7 @@ class Handler(BaseHTTPRequestHandler):
                 jobs = list(JOBS.values())[-40:]
             return send_json(self, 200, {'ok': True, 'jobs': jobs})
 
-        if path.startswith('/api/imagens/job/'):
+        if path.startswith('/api/imagens/job/') or path.startswith('/api/videos/job/'):
             jid = path.rsplit('/', 1)[-1]
             item = JOBS.get(jid)
             return send_json(self, 200 if item else 404,
@@ -1044,7 +1170,7 @@ class Handler(BaseHTTPRequestHandler):
                                          'erro': 'a imagem não ficou pronta em 10 min'})
 
         if path not in ('/api/entrar', '/api/sair', '/api/imagens/job',
-                        '/api/apagar', '/api/prompt', '/api/roteiro',
+                        '/api/videos/job', '/api/apagar', '/api/prompt', '/api/roteiro',
                         '/api/video-local', '/api/video-i2v', '/api/upscale'):
             return send_json(self, 404, {'ok': False, 'erro': 'rota não encontrada'})
 
@@ -1092,7 +1218,8 @@ class Handler(BaseHTTPRequestHandler):
             ideia = str(corpo.get('ideia') or corpo.get('prompt') or '').strip()
             try:
                 texto, modelo = escritor.escrever(
-                    ideia, formato=str(corpo.get('formato') or ''))
+                    ideia, formato=str(corpo.get('formato') or ''),
+                    tipo='video' if corpo.get('tipo') == 'video' else 'imagem')
             except Exception as exc:
                 return send_json(self, 200, {'ok': False,
                                              'erro': str(exc)[:300]})
@@ -1131,6 +1258,20 @@ class Handler(BaseHTTPRequestHandler):
                 return send_json(self, 200, result)
             except Exception as exc:
                 return send_json(self, 400, {'ok': False, 'erro': str(exc)[:500]})
+
+        # VIDEO                                                (13/12)
+        #   Texto -> video, ou uma imagem de producao\ ganhando movimento.
+        if path == '/api/videos/job':
+            prompt = str(corpo.get('descricao') or corpo.get('prompt') or '').strip()
+            if not prompt:
+                return send_json(self, 400, {'ok': False,
+                                             'erro': 'Descreva o movimento que você quer ver.'})
+            if corpo.get('imagem_nome') and not imagem_de_partida(corpo.get('imagem_nome')):
+                return send_json(self, 400, {'ok': False,
+                                             'erro': 'Essa imagem não está na pasta producao.'})
+            return send_json(self, 202, {'ok': True,
+                                         'job_id': job_video(prompt, corpo),
+                                         'estado': 'fila'})
 
         if path == '/api/apagar':
             # SO DENTRO DE producao\, E SO O NOME DO ARQUIVO      (17/09)
@@ -1243,6 +1384,10 @@ if __name__ == '__main__':
         print('Aberta para a rede local (PIPI_ABRIR_REDE=1).')
     if not modal_cliente.configurado():
         print('AVISO: a Modal nao esta configurada. Rode: python usar_modal.py')
+    if modal_video_cliente.configurado():
+        print('Video: Wan2.2-TI2V-5B na Modal, pronto.')
+    else:
+        print('Video: desligado. Para ligar: python usar_modal_video.py')
     if _ponte:
         print('Ponte com o Bigode: pronta.')
     print('Ctrl+C encerra.')

@@ -2,8 +2,8 @@
 
 **Escreva. Ela desenha.**
 
-Geração de imagem em qualidade comercial a partir de uma frase em
-português. Roda no navegador, na sua máquina, e usa uma placa de verdade
+Geração de imagem e de vídeo em qualidade comercial a partir de uma
+frase em português. Roda no navegador, na sua máquina, e usa uma placa de verdade
 só nos segundos em que está desenhando.
 
 Uma peça da plataforma da **Venure** — [venure.com.br](https://venure.com.br)
@@ -19,6 +19,8 @@ Uma peça da plataforma da **Venure** — [venure.com.br](https://venure.com.br)
 | **Modelo** | FLUX.1-schnell — licença Apache 2.0, uso comercial liberado. |
 | **Placa** | NVIDIA L40S 48 GB, sob demanda, na Modal. |
 | **Tempo** | ~1 min a primeira imagem do dia (a placa acorda). Depois, segundos. |
+| **Vídeo** | MP4 de 2, 3 ou 5 s, 24 quadros/s, 720p — de uma frase ou a partir de uma imagem sua. |
+| **Modelo de vídeo** | Wan2.2-TI2V-5B — licença Apache 2.0, uso comercial liberado. Mesma placa L40S. |
 
 A placa **liga e desliga sozinha**. Não há servidor para manter no ar nem
 assinatura mensal de nuvem: paga-se o tempo em que ela desenha.
@@ -56,6 +58,20 @@ python -m modal deploy modal_pipi.py
 python usar_modal.py          # grava o endereço e confirma que responde
 ```
 
+### Vídeo (opcional)
+
+Usa o mesmo token e a mesma conta da Modal. Nada de segredo novo:
+
+```bash
+python -m modal deploy modal_pipi_video.py
+python usar_modal_video.py    # grava o endereço; pergunta antes de gastar o teste
+```
+
+A primeira execução baixa ~33 GB para o Volume da Modal (uma vez só).
+Cada vídeo devolve o tempo de placa e o custo medidos — veja embaixo do
+vídeo, na tela. Por que Wan2.2 e não um GGUF: está explicado no topo do
+`modal_pipi_video.py`.
+
 Depois, para usar:
 
 ```bash
@@ -75,9 +91,10 @@ mantém fora do controle de versão. Elas nunca entram no repositório.
 © 2026 Venure. Pipi IA é uma marca da Venure. Todos os direitos
 reservados sobre o programa.
 
-**As imagens que você gera são suas** — uso comercial liberado, sem
-royalties e sem obrigação de crédito. O FLUX.1-schnell é distribuído sob
-Apache 2.0, e é ela que rege a saída do modelo.
+**As imagens e os vídeos que você gera são seus** — uso comercial
+liberado, sem royalties e sem obrigação de crédito. O FLUX.1-schnell e o
+Wan2.2-TI2V-5B são distribuídos sob Apache 2.0, e é ela que rege a saída
+dos modelos.
 
 ---
 

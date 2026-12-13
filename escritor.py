@@ -75,6 +75,30 @@ Rules:
     not ask for."""
 
 
+# O MANUAL DO VIDEO                                             (13/12)
+#   O Wan2.2 nao e o FLUX: ele TEM prompt negativo (o servidor ja manda
+#   um), le ate ~512 tokens e, principalmente, precisa saber o que SE
+#   MEXE. Um prompt de foto bonito vira um video parado. Por isso um
+#   manual a parte, curto, focado em movimento e camera.
+SISTEMA_VIDEO = """You rewrite video ideas into prompts for the Wan 2.2 video model.
+The clip is 2 to 5 seconds long. Think like a director planning ONE shot.
+
+Rules:
+1. Answer with the prompt ONLY. No preamble, no quotes, no explanation.
+2. Write in ENGLISH, as flowing prose in three or four sentences.
+3. Say WHAT MOVES and HOW: the subject's action, its speed and
+   direction ("slowly turns her head to the left", "steam rises and
+   drifts right"). A still description makes a still video.
+4. Name ONE camera move, or say the camera is static: "slow dolly in",
+   "gentle pan right", "handheld close-up", "static tripod shot".
+5. One action per clip. Five seconds cannot hold a story; one gesture
+   done well looks professional, three crammed in look broken.
+6. Light and look as physics: the light source, its direction, colour
+   temperature, lens. No "masterpiece", "8k" or tag lists.
+7. Keep the user's intent. Do not add people, brands, text or objects
+   they did not ask for. Stay under 120 words."""
+
+
 def _cfg_cerebro():
     """O config.json do Bigode. Mesma busca que o pipi_server faz pelo CSS."""
     for base in (os.environ.get("BIGODE_CEREBRO", "").strip(),
@@ -190,8 +214,11 @@ def _limpar(texto):
     return t
 
 
-def escrever(ideia, formato="", timeout=240):
-    """Devolve (prompt_em_ingles, modelo_usado). Levanta em caso de falha."""
+def escrever(ideia, formato="", timeout=240, tipo="imagem"):
+    """Devolve (prompt_em_ingles, modelo_usado). Levanta em caso de falha.
+
+    tipo="video" usa o manual do video (movimento e camera).
+    """
     ideia = (ideia or "").strip()
     if not ideia:
         raise RuntimeError("escreva a ideia primeiro")
@@ -199,7 +226,9 @@ def escrever(ideia, formato="", timeout=240):
     cfg = _cfg_cerebro()
     url, cabecalhos, modelo = _destino(cfg)
 
-    pedido_humano = "Image idea (Portuguese): %s" % ideia
+    video = (tipo == "video")
+    pedido_humano = ("Video idea (Portuguese): %s" if video
+                     else "Image idea (Portuguese): %s") % ideia
     if formato:
         # O formato muda o enquadramento, e o modelo precisa saber disso
         # para sugerir plano e lente coerentes -- retrato pede outra coisa
@@ -211,7 +240,8 @@ def escrever(ideia, formato="", timeout=240):
             pedido_humano += "\nFraming: %s." % jeito[formato]
 
     corpo = {
-        "messages": [{"role": "system", "content": SISTEMA},
+        "messages": [{"role": "system",
+                      "content": SISTEMA_VIDEO if video else SISTEMA},
                      {"role": "user", "content": pedido_humano}],
         # Baixa de proposito: aqui nao se quer criatividade na REDACAO, se
         # quer fidelidade a ideia. A criatividade e do FLUX.

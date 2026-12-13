@@ -62,3 +62,6 @@ cloudflare.json
 
 # Garantido pelo PUBLICAR_NO_GITHUB.ps1 (29/09)
 *.bak
+
+# Video (13/12): endereco do gerador de video na Modal
+modal_video.json
