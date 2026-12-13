@@ -819,7 +819,10 @@ def _icone_desenhado(lado):
 
 
 def icone(lado):
-    """A foto da gata sobre rosa claro, no tamanho pedido.
+    """O icone da marca (a Janela, 13/12), no tamanho pedido.
+
+    Os arquivos web/img/icone-*.png sao gerados a partir do desenho da
+    marca; a foto da gata continua na tela, mas o icone agora e o simbolo.
 
     Procura o arquivo EXATO primeiro. Antes eu pegava "o mais proximo por
     cima", o que fazia o icone de 16 px da aba ser um PNG de 180 encolhido

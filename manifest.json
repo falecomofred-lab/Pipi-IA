@@ -1,7 +1,7 @@
 {
   "name": "Pipi IA — Venure",
   "short_name": "Pipi",
-  "description": "Cria imagens a partir do que você escreve.",
+  "description": "Cria imagens e vídeos a partir do que você escreve.",
   "lang": "pt-BR",
   "start_url": "/",
   "scope": "/",
@@ -23,7 +23,7 @@
       "purpose": "any"
     },
     {
-      "src": "/icone-512.png",
+      "src": "/img/icone-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

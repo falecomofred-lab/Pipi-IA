@@ -9,6 +9,8 @@
 <meta name="apple-mobile-web-app-title" content="Pipi">
 <title>Pipi IA</title>
 <link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/img/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/img/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/icone-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 
@@ -356,6 +358,10 @@ h1{font-size:clamp(25px,5.4vw,36px);line-height:1.05;margin:10px 0 5px;
 @media(hover:none){ .tijolo .animar{opacity:1} }
 @media(prefers-reduced-motion:reduce){ .tijolo video{display:none} }
 
+/* ---------- a marca: Janela ------------------------------------ (13/12) */
+.logo-topo{display:block;height:40px;width:auto;margin:-6px 0 -6px -8px}
+.simbolo-entrada{display:block;width:52px;height:52px;margin:0 auto 10px}
+
 @media(max-width:620px){
   .par{grid-template-columns:1fr}
   .coluna{padding:15px 14px 8px}
@@ -369,8 +375,7 @@ h1{font-size:clamp(25px,5.4vw,36px);line-height:1.05;margin:10px 0 5px;
 <!-- ===================== ENTRAR ===================== -->
 <div class="entrada" id="entrada" style="display:none">
   <div class="caixa vidro vidro-forte">
-    <div class="selo"><img src="/img/pipi_gata_transparente.png" alt=""
-         onerror="this.remove()"></div>
+    <img class="simbolo-entrada" src="/img/pipi-simbolo.svg" alt="">
     <h2>Pipi IA</h2>
     <div class="sub" id="subEntrada">Entre com a sua conta do Bigode</div>
     <div class="campo">
@@ -388,10 +393,9 @@ h1{font-size:clamp(25px,5.4vw,36px);line-height:1.05;margin:10px 0 5px;
 
 <!-- ===================== CABECALHO ===================== -->
 <header class="topo vidro">
-  <div class="selo">
-    <img src="/img/pipi_gata_transparente.png" alt="" onerror="this.remove()">
-  </div>
-  <div class="marca"><b>Pipi IA</b></div>
+  <!-- A MARCA (13/12): a Janela -- moldura com as orelhas dela e o play.
+       A foto da Pipi continua na abertura e na marca respirando. -->
+  <img class="logo-topo" src="/img/pipi-logo.svg" alt="Pipi IA">
   <div class="estado">
     <span class="ponto" id="ponto"></span>
     <span id="txtEstado">verificando</span>
