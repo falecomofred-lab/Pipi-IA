@@ -237,6 +237,10 @@ class Cineasta:
             vae = AutoencoderKLWan.from_pretrained(
                 MODELO, subfolder="vae", torch_dtype=torch.float32,
                 cache_dir=CACHE, token=token)
+            # O VAE monta o video em pedacos de 256 px. Sem isto, em 1280x704
+            # ele pedia ~2,6 GB de uma vez no fim e estourava a L40S de 48 GB
+            # (teste do Fred, 13/12). Resultado igual, so menos memoria.
+            vae.enable_tiling()
             self.texto = WanPipeline.from_pretrained(
                 MODELO, vae=vae, torch_dtype=torch.bfloat16,
                 cache_dir=CACHE, token=token, **extra)
@@ -325,10 +329,15 @@ class Cineasta:
                 quadros_saida = self.texto(**comum).frames[0]
         except Exception as e:
             texto = "%s: %s" % (type(e).__name__, e)
+            # Devolve a memoria, senao o proximo pedido no mesmo container
+            # ja comeca sem espaco.
+            torch.cuda.empty_cache()
             if "out of memory" in texto.lower():
                 return {"ok": False,
-                        "erro": ("A placa ficou sem memoria. Tente 3 segundos "
-                                 "em vez de 5. Detalhe: %s" % texto[:200])}
+                        "erro": ("A placa ficou sem memoria em %dx%d, %d s. "
+                                 "Tente menos segundos ou o formato quadrado. "
+                                 "Detalhe: %s" % (largura, altura, segundos,
+                                                  texto[:200]))}
             return {"ok": False, "erro": "Falhou ao gerar o video. %s" % texto[:400]}
 
         with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as f:
@@ -339,6 +348,8 @@ class Cineasta:
         os.unlink(caminho)
 
         gasto = round(time.time() - comeco, 1)
+        pico = round(torch.cuda.max_memory_allocated() / 1e9, 1)
+        torch.cuda.empty_cache()
         return {
             "ok": True,
             # base64, como a imagem: sem bucket, sem link publico.
@@ -350,7 +361,7 @@ class Cineasta:
             "a_partir_de_imagem": foto is not None,
             "segundos": gasto,
             "custo_usd": round(gasto * PRECO_SEG, 4),
-            "pico_vram_gb": round(torch.cuda.max_memory_allocated() / 1e9, 1),
+            "pico_vram_gb": pico,
             "modelo": MODELO, "pesos": self.pesos,
             "licenca": "Apache-2.0 (uso comercial liberado)",
         }
